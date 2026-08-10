@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NZ Job Market Tracker</title>
+<meta name="description" content="Interactive tracker of New Zealand online job advertisements by region, industry and occupation, built from MBIE Jobs Online data.">
+<style>
+:root {
+  color-scheme: light;
+  --page:        #f9f9f7;
+  --surface:     #fcfcfb;
+  --ink:         #0b0b0b;
+  --ink-2:       #52514e;
+  --muted:       #898781;
+  --grid:        #e1e0d9;
+  --baseline:    #c3c2b7;
+  --border:      rgba(11,11,11,0.10);
+  --good:        #006300;
+  --bad:         #d03b3b;
+  --pos:         #2a78d6;
+  --neg:         #e34948;
+  --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a;
+  --s4: #eda100; --s5: #e87ba4; --s6: #008300;
+  --dim:         #d4d3cc;
+  --hover-wash:  rgba(11,11,11,0.05);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --page:        #0d0d0d;
+    --surface:     #1a1a19;
+    --ink:         #ffffff;
+    --ink-2:       #c3c2b7;
+    --muted:       #898781;
+    --grid:        #2c2c2a;
+    --baseline:    #383835;
+    --border:      rgba(255,255,255,0.10);
+    --good:        #0ca30c;
+    --bad:         #e66767;
+    --pos:         #3987e5;
+    --neg:         #e66767;
+    --s1: #3987e5; --s2: #d95926; --s3: #199e70;
+    --s4: #c98500; --s5: #d55181; --s6: #008300;
+    --dim:         #3a3a38;
+    --hover-wash:  rgba(255,255,255,0.07);
+  }
+}
+* { box-sizing: border-box; margin: 0; }
+body {
+  background: var(--page);
+  color: var(--ink);
+  font: 15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif;
+  padding: 28px 20px 60px;
+}
+.wrap { max-width: 1120px; margin: 0 auto; }
+header h1 { font-size: 26px; font-weight: 700; letter-spacing: -0.01em; }
+header .sub { color: var(--ink-2); max-width: 74ch; margin-top: 6px; }
+header .meta { color: var(--muted); font-size: 13px; margin-top: 8px; }
+.kpis {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 14px; margin: 26px 0 18px;
+}
+.tile { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+.tile .label { color: var(--ink-2); font-size: 13px; }
+.tile .value { font-size: 30px; font-weight: 600; margin-top: 2px; }
+.tile .value small { font-size: 15px; font-weight: 500; color: var(--ink-2); }
+.tile .delta { font-size: 13px; margin-top: 2px; color: var(--ink-2); }
+.tile .delta .up-good { color: var(--good); font-weight: 600; }
+.tile .delta .down-bad { color: var(--bad); font-weight: 600; }
+.tile svg { display: block; margin-top: 8px; }
+.filters { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; margin: 6px 0 18px; }
+.filters .flabel { color: var(--muted); font-size: 13px; }
+.rangegroup { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.rangegroup button {
+  border: 0; background: var(--surface); color: var(--ink-2); font-size: 13px;
+  padding: 5px 12px; cursor: pointer; border-left: 1px solid var(--border);
+}
+.rangegroup button:first-child { border-left: 0; }
+.rangegroup button:hover { background: var(--hover-wash); }
+.rangegroup button[aria-pressed="true"] { color: var(--ink); font-weight: 600; background: var(--hover-wash); }
+.card {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 12px; padding: 18px 18px 12px; margin-bottom: 18px; position: relative;
+}
+.card h2 { font-size: 17px; font-weight: 650; }
+.card .csub { color: var(--ink-2); font-size: 13px; margin-top: 2px; max-width: 82ch; }
+.card .toolbar { position: absolute; top: 16px; right: 16px; }
+.viewtoggle { display: inline-flex; border: 1px solid var(--border); border-radius: 7px; overflow: hidden; }
+.viewtoggle button { border: 0; background: transparent; color: var(--ink-2); font-size: 12px; padding: 3px 10px; cursor: pointer; }
+.viewtoggle button[aria-pressed="true"] { background: var(--hover-wash); color: var(--ink); font-weight: 600; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 12px 2px 0; font-size: 13px; color: var(--ink-2); }
+.legend .item { display: inline-flex; align-items: center; gap: 7px; }
+.legend .key-line { width: 16px; height: 0; border-top: 3px solid; border-radius: 2px; }
+.legend .key-rect { width: 11px; height: 11px; border-radius: 3px; }
+.plot { position: relative; margin-top: 8px; }
+.plot svg { display: block; width: 100%; height: auto; }
+svg text { font: 12px system-ui, -apple-system, "Segoe UI", sans-serif; fill: var(--muted); }
+svg .endlabel { font-size: 12px; font-weight: 600; fill: var(--ink-2); }
+svg .barname { fill: var(--ink-2); }
+svg .barval { font-weight: 600; fill: var(--ink-2); font-variant-numeric: tabular-nums; }
+svg .paneltitle { font-weight: 600; fill: var(--ink-2); }
+.tooltip {
+  position: absolute; pointer-events: none; z-index: 5; display: none;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+  box-shadow: 0 4px 14px rgba(0,0,0,0.13); padding: 8px 11px; font-size: 13px; min-width: 150px;
+}
+.tooltip .tt-title { color: var(--muted); font-size: 12px; margin-bottom: 4px; }
+.tooltip .tt-row { display: flex; align-items: center; gap: 8px; padding: 1px 0; }
+.tooltip .tt-key { width: 12px; border-top: 3px solid; border-radius: 2px; flex: 0 0 12px; }
+.tooltip .tt-val { font-weight: 650; margin-left: auto; font-variant-numeric: tabular-nums; }
+.tooltip .tt-name { color: var(--ink-2); }
+.tablewrap { overflow-x: auto; margin-top: 10px; }
+table.dataview { border-collapse: collapse; font-size: 13px; width: 100%; }
+table.dataview th, table.dataview td {
+  padding: 5px 12px; border-bottom: 1px solid var(--grid); text-align: right;
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+table.dataview th { color: var(--muted); font-weight: 600; }
+table.dataview th:first-child, table.dataview td:first-child { text-align: left; }
+table.dataview td:first-child { color: var(--ink-2); }
+.note { color: var(--muted); font-size: 13px; margin: 26px 2px 0; max-width: 90ch; }
+.note h3 { color: var(--ink-2); font-size: 14px; margin-bottom: 4px; }
+.note p { margin-bottom: 8px; }
+footer { margin-top: 28px; color: var(--muted); font-size: 13px; }
+footer a, .note a, header .meta a { color: inherit; }
+@media (max-width: 640px) { .card .toolbar { position: static; margin-top: 8px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>NZ Job Market Tracker</h1>
+    <p class="sub">Where is hiring happening in New Zealand — and what happened to tech?
+      Online job advertisements from MBIE's Jobs Online series (built from Seek and Trade Me listings),
+      by region, industry and occupation, May 2007 – today. Built by a job hunter, for job hunters.</p>
+    <p class="meta" id="meta"></p>
+  </header>
+
+  <div class="kpis" id="kpis"></div>
+
+  <div class="filters" role="group" aria-label="Time range">
+    <span class="flabel">Time range</span>
+    <div class="rangegroup" id="ranges"></div>
+  </div>
+
+  <section class="card" id="card-regions">
+    <h2>Job ads by region</h2>
+    <p class="csub">Index of online job advertisements, May 2007 = 100. Hover for values.</p>
+    <div class="toolbar"></div>
+    <div class="legend"></div>
+    <div class="plot"></div>
+  </section>
+
+  <section class="card" id="card-it">
+    <h2>The tech story — IT job ads vs every other industry</h2>
+    <p class="csub">IT hiring boomed hardest into 2021, then fell furthest — down two-thirds from its
+      peak while the wider market recovered. Grey lines are the other nine industry groups; hover to identify them.</p>
+    <div class="toolbar"></div>
+    <div class="legend"></div>
+    <div class="plot"></div>
+  </section>
+
+  <section class="card" id="card-occ">
+    <h2 id="occ-title">Fastest growing & shrinking occupations</h2>
+    <p class="csub">Annual change in online job ads for detailed occupations — the ten biggest risers
+      and ten biggest fallers. Hover bars for exact values.</p>
+    <div class="toolbar"></div>
+    <div class="legend"></div>
+    <div class="plot"></div>
+  </section>
+
+  <section class="card" id="card-groups">
+    <h2>Job ads by occupation group</h2>
+    <p class="csub">The eight ANZSCO major groups, indexed to May 2007 = 100 on a shared scale.</p>
+    <div class="toolbar"></div>
+    <div class="plot"></div>
+  </section>
+
+  <div class="note">
+    <h3>Method &amp; caveats</h3>
+    <p>Jobs Online measures job advertisements posted on Seek and Trade Me Jobs (and formerly other
+      boards), indexed to May 2007 = 100. It counts <em>ads, not jobs</em> — a change in employer
+      advertising behaviour moves the index without any change in hiring. Series are unadjusted
+      (not seasonally adjusted), so month-to-month wiggles partly reflect seasonality; year-on-year
+      comparisons are safer. Detailed-occupation changes are quarterly.</p>
+  </div>
+
+  <footer>
+    Source: <a href="https://www.mbie.govt.nz/business-and-employment/employment-and-skills/labour-market-reports-data-and-analysis/jobs-online">MBIE Jobs Online</a> (CC BY 4.0).
+    Built with vanilla JavaScript and SVG — no chart libraries.
+  </footer>
+</div>
+
+<script src="data.js"></script>
+<script>
+"use strict";
+const SLOTS = ["--s1","--s2","--s3","--s4","--s5","--s6"];
+const NICE = {
+  TOTALS: "All vacancies",
+  "North Island Other": "North Is. Other",
+  "South Island Other": "South Is. Other",
+  "Technicians and Trades Workers": "Technicians & Trades",
+  "Community and Personal Service Workers": "Community & Personal Svc",
+  "Clerical and Administrative Workers": "Clerical & Admin",
+  "Machinery Operators and Drivers": "Machinery Ops & Drivers",
+};
+const state = { range: "10y" };
+
+const $ = (sel,root=document)=>root.querySelector(sel);
+function el(tag, attrs={}, text){
+  const n = document.createElement(tag);
+  for (const [k,v] of Object.entries(attrs)) n.setAttribute(k,v);
+  if (text !== undefined) n.textContent = text;
+  return n;
+}
+function sv(tag, attrs={}, text){
+  const n = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [k,v] of Object.entries(attrs)) n.setAttribute(k,v);
+  if (text !== undefined) n.textContent = text;
+  return n;
+}
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const nice = k => NICE[k] || k;
+const monthLabel = m => new Date(m+"-15").toLocaleDateString("en-NZ",{month:"short",year:"numeric"});
+function niceTicks(min,max,n=5){
+  const span=max-min, step0=span/n, mag=10**Math.floor(Math.log10(step0));
+  const step=[1,2,2.5,5,10].map(m=>m*mag).find(s=>span/s<=n)||10*mag;
+  const t=[]; for(let v=Math.ceil(min/step)*step; v<=max+1e-9; v+=step) t.push(v);
+  return t;
+}
+function cutIndex(months){
+  const cut = {"5y":60,"10y":120,"all":Infinity}[state.range];
+  return Math.max(0, months.length-Math.min(cut,months.length));
+}
+function makeTooltip(card){
+  const tt = el("div",{class:"tooltip"});
+  card.appendChild(tt);
+  return {
+    show(title, rows, x, y){
+      tt.replaceChildren();
+      tt.appendChild(el("div",{class:"tt-title"},title));
+      for (const r of rows){
+        const row = el("div",{class:"tt-row"});
+        const key = el("span",{class:"tt-key"}); key.style.borderTopColor = r.color;
+        row.appendChild(key);
+        const name = el("span",{class:"tt-name"},r.name);
+        if (r.strong) name.style.fontWeight = "700";
+        row.appendChild(name);
+        row.appendChild(el("span",{class:"tt-val"},r.value));
+        tt.appendChild(row);
+      }
+      tt.style.display="block";
+      const cw=card.clientWidth, tw=tt.offsetWidth;
+      tt.style.left = Math.min(Math.max(6,x+14), cw-tw-6)+"px";
+      tt.style.top  = Math.max(6,y-tt.offsetHeight-12)+"px";
+    },
+    hide(){ tt.style.display="none"; }
+  };
+}
+function viewToggle(card, renderChart, renderTable){
+  const bar = $(".toolbar",card);
+  bar.replaceChildren();
+  const wrap = el("div",{class:"viewtoggle",role:"group","aria-label":"View as chart or table"});
+  const bc = el("button",{"aria-pressed":"true"},"Chart");
+  const bt = el("button",{"aria-pressed":"false"},"Table");
+  wrap.append(bc,bt); bar.appendChild(wrap);
+  const set = mode=>{
+    bc.setAttribute("aria-pressed", mode==="chart");
+    bt.setAttribute("aria-pressed", mode==="table");
+    if (mode==="chart") renderChart(); else renderTable();
+  };
+  bc.onclick=()=>set("chart"); bt.onclick=()=>set("table");
+}
+function dataTable(card, headers, rows){
+  const plot = $(".plot",card);
+  plot.replaceChildren();
+  const wrap = el("div",{class:"tablewrap"});
+  const table = el("table",{class:"dataview"});
+  const trh = el("tr");
+  headers.forEach(h=>trh.appendChild(el("th",{scope:"col"},h)));
+  table.appendChild(trh);
+  for (const r of rows){
+    const tr = el("tr");
+    r.forEach(c=>tr.appendChild(el("td",{},c)));
+    table.appendChild(tr);
+  }
+  wrap.appendChild(table); plot.appendChild(wrap);
+  const lg = $(".legend",card); if (lg) lg.replaceChildren();
+}
+
+/* ---------- header + KPIs ---------- */
+(function header(){
+  const k = DATA.kpis;
+  $("#meta").textContent = `Data to ${k.latest_month} · rebuilt ${DATA.generated} · MBIE Jobs Online`;
+  $("#occ-title").textContent =
+    `Fastest growing & shrinking occupations — year to ${k.occ_quarter}`;
+  const tiles = $("#kpis");
+  function tile(label){ const t=el("div",{class:"tile"}); t.appendChild(el("div",{class:"label"},label)); tiles.appendChild(t); return t; }
+
+  const t1 = tile("All job ads — "+k.latest_month);
+  const v1 = el("div",{class:"value"}); v1.append(String(k.total_index), el("small",{}," index (2007=100)"));
+  t1.appendChild(v1);
+  const d1 = el("div",{class:"delta"});
+  d1.appendChild(el("span",{class:k.total_yoy_pct>=0?"up-good":"down-bad"},
+    (k.total_yoy_pct>=0?"▲ +":"▼ ")+k.total_yoy_pct+"%"));
+  d1.append(" vs a year earlier");
+  t1.appendChild(d1);
+  const tot = DATA.regions.series.TOTALS.slice(-24);
+  const sw=190, sh=34, mn=Math.min(...tot), mx=Math.max(...tot);
+  const sx=i=>i/(tot.length-1)*sw, sy=v=>sh-3-((v-mn)/(mx-mn||1))*(sh-6);
+  const spark = sv("svg",{viewBox:`0 0 ${sw} ${sh}`,width:sw,height:sh,"aria-hidden":"true"});
+  spark.appendChild(sv("path",{d:"M"+tot.map((v,i)=>`${sx(i).toFixed(1)},${sy(v).toFixed(1)}`).join(" L"),
+    fill:"none",stroke:css("--baseline"),"stroke-width":"2","stroke-linecap":"round"}));
+  spark.appendChild(sv("circle",{cx:sx(tot.length-1),cy:sy(tot.at(-1)),r:"4",fill:css("--s1")}));
+  t1.appendChild(spark);
+
+  const t2 = tile("IT job ads vs "+k.it_peak_month+" peak");
+  const v2 = el("div",{class:"value"});
+  v2.append(k.it_from_peak_pct+"%");
+  t2.appendChild(v2);
+  const d2 = el("div",{class:"delta"});
+  d2.append("recovering: ");
+  d2.appendChild(el("span",{class:k.it_yoy_pct>=0?"up-good":"down-bad"},
+    (k.it_yoy_pct>=0?"+":"")+k.it_yoy_pct+"%"));
+  d2.append(" past year");
+  t2.appendChild(d2);
+
+  const t3 = tile("Strongest region, past year");
+  t3.appendChild(el("div",{class:"value"},k.best_region));
+  const d3 = el("div",{class:"delta"});
+  d3.appendChild(el("span",{class:"up-good"},"▲ +"+k.best_region_yoy_pct+"%"));
+  d3.append(" job ads year-on-year");
+  t3.appendChild(d3);
+
+  const t4 = tile("Professional occupations, past year");
+  const v4 = el("div",{class:"value"});
+  v4.append((k.professionals_yoy_pct>=0?"+":"")+k.professionals_yoy_pct+"%");
+  t4.appendChild(v4);
+  t4.appendChild(el("div",{class:"delta"},"ads for Professionals — analysts, engineers, teachers, nurses"));
+})();
+
+/* ---------- range filter ---------- */
+(function ranges(){
+  const wrap = $("#ranges");
+  for (const [key,label] of [["5y","5y"],["10y","10y"],["all","All (2007–)"]]){
+    const b = el("button",{"aria-pressed":String(state.range===key)},label);
+    b.onclick = ()=>{
+      state.range=key;
+      [...wrap.children].forEach(x=>x.setAttribute("aria-pressed",String(x===b)));
+      renderAll();
+    };
+    wrap.appendChild(b);
+  }
+})();
+
+/* ---------- generic multi-line chart ---------- */
+function lineChart(card, block, keys, opts={}){
+  const plot = $(".plot",card);
+  plot.replaceChildren();
+  const start = cutIndex(block.months);
+  const months = block.months.slice(start);
+  const seriesArr = keys.map((k,i)=>({
+    key: k, name: nice(k),
+    color: opts.colorFor ? opts.colorFor(k,i) : css(SLOTS[i]),
+    dim: opts.dimmed ? opts.dimmed(k) : false,
+    values: block.series[k].slice(start),
+  }));
+  const W=1060, H=380, M={t:16,r:opts.rightPad??120,b:30,l:46};
+  const allVals = seriesArr.flatMap(s=>s.values);
+  const ymin = Math.max(0, Math.min(...allVals)*0.94), ymax = Math.max(...allVals)*1.04;
+  const x = i => M.l + i/(months.length-1)*(W-M.l-M.r);
+  const y = v => H-M.b - (v-ymin)/(ymax-ymin)*(H-M.t-M.b);
+  const svg = sv("svg",{viewBox:`0 0 ${W} ${H}`,role:"img","aria-label":opts.aria||"Line chart"});
+  for (const t of niceTicks(ymin,ymax,5)){
+    svg.appendChild(sv("line",{x1:M.l,x2:W-M.r,y1:y(t),y2:y(t),stroke:css("--grid"),"stroke-width":"1"}));
+    svg.appendChild(sv("text",{x:M.l-8,y:y(t)+4,"text-anchor":"end"},String(Math.round(t))));
+  }
+  const years = months.map(m=>+m.slice(0,4));
+  const yearStep = Math.ceil((years.at(-1)-years[0])/8) || 1;
+  months.forEach((m,i)=>{
+    const yr=+m.slice(0,4);
+    if (m.endsWith("-01") && (yr-years[0])%yearStep===0)
+      svg.appendChild(sv("text",{x:x(i),y:H-8,"text-anchor":"middle"},String(yr)));
+  });
+  svg.appendChild(sv("line",{x1:M.l,x2:W-M.r,y1:H-M.b,y2:H-M.b,stroke:css("--baseline"),"stroke-width":"1"}));
+
+  // dimmed lines first so emphasized ones draw on top
+  for (const s of [...seriesArr].sort((a,b)=>(a.dim?0:1)-(b.dim?0:1))){
+    const d = "M"+s.values.map((v,i)=>`${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" L");
+    svg.appendChild(sv("path",{d,fill:"none",stroke:s.dim?css("--dim"):s.color,
+      "stroke-width":s.dim?"1.5":"2","stroke-linejoin":"round","stroke-linecap":"round"}));
+  }
+  const labeled = seriesArr.filter(s=>!s.dim || opts.labelDimmed);
+  const ends = labeled.map(s=>({s, ey:y(s.values.at(-1))})).sort((a,b)=>a.ey-b.ey);
+  let prev=-Infinity;
+  for (const e of ends){ e.ly=Math.max(e.ey,prev+15); prev=e.ly; }
+  for (const e of ends){
+    const ex=x(months.length-1);
+    svg.appendChild(sv("circle",{cx:ex,cy:e.ey,r:"6",fill:css("--surface")}));
+    svg.appendChild(sv("circle",{cx:ex,cy:e.ey,r:"4",fill:e.s.dim?css("--dim"):e.s.color}));
+    if (Math.abs(e.ly-e.ey)>7)
+      svg.appendChild(sv("line",{x1:ex+7,y1:e.ey,x2:ex+16,y2:e.ly,stroke:css("--baseline"),"stroke-width":"1"}));
+    svg.appendChild(sv("text",{x:ex+19,y:e.ly+4,class:"endlabel"},
+      `${e.s.name} ${Math.round(e.s.values.at(-1))}`));
+  }
+  const cross = sv("line",{y1:M.t,y2:H-M.b,stroke:css("--baseline"),"stroke-width":"1",opacity:"0"});
+  svg.appendChild(cross);
+  const hit = sv("rect",{x:M.l,y:M.t,width:W-M.l-M.r,height:H-M.t-M.b,fill:"transparent"});
+  svg.appendChild(hit);
+  const tt = makeTooltip(card);
+  hit.addEventListener("pointermove", ev=>{
+    const r = svg.getBoundingClientRect();
+    const px=(ev.clientX-r.left)/r.width*W;
+    const idx=Math.max(0,Math.min(months.length-1,
+      Math.round((px-M.l)/(W-M.l-M.r)*(months.length-1))));
+    cross.setAttribute("x1",x(idx)); cross.setAttribute("x2",x(idx));
+    cross.setAttribute("opacity","1");
+    let rows = [...seriesArr].sort((a,b)=>b.values[idx]-a.values[idx]).map(s=>({
+      color: s.dim?css("--dim"):s.color, name:s.name, strong:!s.dim && opts.dimmed,
+      value:String(Math.round(s.values[idx]))}));
+    if (opts.tooltipCap && rows.length>opts.tooltipCap){
+      const strongRows = rows.filter(r=>r.strong);
+      rows = [...strongRows, ...rows.filter(r=>!r.strong)].slice(0,opts.tooltipCap);
+    }
+    const cr = card.getBoundingClientRect();
+    tt.show(monthLabel(months[idx]), rows, ev.clientX-cr.left, ev.clientY-cr.top);
+  });
+  hit.addEventListener("pointerleave", ()=>{ cross.setAttribute("opacity","0"); tt.hide(); });
+  plot.appendChild(svg);
+
+  const lg=$(".legend",card);
+  if (lg){
+    lg.replaceChildren();
+    for (const item of opts.legend ?? seriesArr.map(s=>({name:s.name,color:s.dim?css("--dim"):s.color}))){
+      const it=el("span",{class:"item"});
+      const key=el("span",{class:"key-line"}); key.style.borderTopColor=item.color;
+      it.append(key,item.name); lg.appendChild(it);
+    }
+  }
+}
+function lineTable(card, block, keys){
+  const start = cutIndex(block.months);
+  const months = block.months.slice(start);
+  const step = months.length>60?12:1;
+  const rows=[];
+  for (let i=months.length-1;i>=0;i-=step)
+    rows.push([monthLabel(months[i]), ...keys.map(k=>String(Math.round(block.series[k].slice(start)[i])))]);
+  dataTable(card,["Month",...keys.map(nice)],rows);
+}
+
+/* ---------- chart 1: regions ---------- */
+const REGION_KEYS = ["TOTALS","Auckland","Wellington","Canterbury","North Island Other","South Island Other"];
+const renderRegions = ()=>lineChart($("#card-regions"), DATA.regions, REGION_KEYS,
+  {aria:"Job ads index by region over time", rightPad:150});
+
+/* ---------- chart 2: IT emphasis ---------- */
+const IND_KEYS = Object.keys(DATA.industries.series).filter(k=>k!=="TOTALS");
+const renderIT = ()=>lineChart($("#card-it"), DATA.industries, IND_KEYS, {
+  aria:"IT job ads index compared with other industries",
+  colorFor:k=>k==="IT"?css("--s2"):css("--dim"),
+  dimmed:k=>k!=="IT",
+  tooltipCap:11,
+  legend:[{name:"IT",color:css("--s2")},{name:"Other industries",color:css("--dim")}],
+  rightPad:70,
+});
+
+/* ---------- chart 3: diverging occupation bars ---------- */
+function renderOcc(){
+  const card=$("#card-occ"), plot=$(".plot",card);
+  plot.replaceChildren();
+  const data=DATA.occupations;
+  const rowH=26, barH=18, W=1060, M={t:6,b:26};
+  const H=M.t+data.length*rowH+M.b;
+  const maxAbs=Math.max(...data.map(d=>Math.abs(d.change)))*1.05;
+  const cx=W/2;
+  const x=v=>cx+v/maxAbs*(W/2-190);
+  const svg=sv("svg",{viewBox:`0 0 ${W} ${H}`,role:"img",
+    "aria-label":"Diverging bar chart of fastest growing and shrinking occupations"});
+  for (const t of niceTicks(-maxAbs,maxAbs,10)){
+    if (Math.abs(t)>maxAbs) continue;
+    svg.appendChild(sv("line",{x1:x(t),x2:x(t),y1:M.t,y2:H-M.b,
+      stroke:t===0?css("--baseline"):css("--grid"),"stroke-width":"1"}));
+    svg.appendChild(sv("text",{x:x(t),y:H-8,"text-anchor":"middle"},(t>0?"+":"")+Math.round(t)+"%"));
+  }
+  const tt=makeTooltip(card);
+  data.forEach((d,i)=>{
+    const cy=M.t+i*rowH+rowH/2;
+    const posv=d.change>=0;
+    const fill=posv?css("--pos"):css("--neg");
+    const w=Math.abs(x(d.change)-x(0));
+    const bx=posv?x(0):x(d.change);
+    const path = posv
+      ? `M${bx},${cy-barH/2} h${Math.max(0,w-4)} a4,4 0 0 1 4,4 v${barH-8} a4,4 0 0 1 -4,4 h${-Math.max(0,w-4)} z`
+      : `M${x(0)},${cy-barH/2} h${-Math.max(0,w-4)} a4,4 0 0 0 -4,4 v${barH-8} a4,4 0 0 0 4,4 h${Math.max(0,w-4)} z`;
+    const bar=sv("path",{d:path,fill});
+    svg.appendChild(bar);
+    const name=d.occupation.length>34?d.occupation.slice(0,32)+"…":d.occupation;
+    svg.appendChild(sv("text",{x:posv?x(0)-8:x(0)+8,y:cy+4,
+      "text-anchor":posv?"end":"start",class:"barname"},name));
+    svg.appendChild(sv("text",{x:posv?x(d.change)+7:x(d.change)-7,y:cy+4,
+      "text-anchor":posv?"start":"end",class:"barval"},(posv?"+":"")+d.change+"%"));
+    const hit=sv("rect",{x:0,y:cy-rowH/2,width:W,height:rowH,fill:"transparent"});
+    hit.addEventListener("pointermove",ev=>{
+      bar.setAttribute("opacity","0.8");
+      const cr=card.getBoundingClientRect();
+      tt.show(d.occupation,[{color:fill,name:"Annual change",value:(posv?"+":"")+d.change+"%"}],
+        ev.clientX-cr.left,ev.clientY-cr.top);
+    });
+    hit.addEventListener("pointerleave",()=>{bar.setAttribute("opacity","1");tt.hide();});
+    svg.appendChild(hit);
+  });
+  plot.appendChild(svg);
+  const lg=$(".legend",card); lg.replaceChildren();
+  for (const [name,color] of [["Growing",css("--pos")],["Shrinking",css("--neg")]]){
+    const it=el("span",{class:"item"});
+    const key=el("span",{class:"key-rect"}); key.style.background=color;
+    it.append(key,name); lg.appendChild(it);
+  }
+}
+const renderOccTable = ()=>dataTable($("#card-occ"),["Occupation","Annual change %"],
+  DATA.occupations.map(d=>[d.occupation,(d.change>=0?"+":"")+d.change]));
+
+/* ---------- chart 4: occupation-group small multiples ---------- */
+function renderGroups(){
+  const card=$("#card-groups"), plot=$(".plot",card);
+  plot.replaceChildren();
+  const block=DATA.occ_groups;
+  const keys=Object.keys(block.series);
+  const start=cutIndex(block.months);
+  const months=block.months.slice(start);
+  const cols=4, PW=1060/cols, PH=190, M={t:30,r:26,b:22,l:40};
+  const W=1060, H=Math.ceil(keys.length/cols)*PH;
+  const all=keys.flatMap(k=>block.series[k].slice(start));
+  const ymin=Math.max(0,Math.min(...all)*0.9), ymax=Math.max(...all)*1.05;
+  const svg=sv("svg",{viewBox:`0 0 ${W} ${H}`,role:"img",
+    "aria-label":"Small multiples of job ads by occupation group"});
+  const tt=makeTooltip(card);
+  keys.forEach((k,pi)=>{
+    const ox=(pi%cols)*PW, oy=Math.floor(pi/cols)*PH;
+    const x=i=>ox+M.l+i/(months.length-1)*(PW-M.l-M.r);
+    const y=v=>oy+PH-M.b-(v-ymin)/(ymax-ymin)*(PH-M.t-M.b);
+    const vals=block.series[k].slice(start);
+    svg.appendChild(sv("text",{x:ox+M.l,y:oy+16,class:"paneltitle"},nice(k)));
+    for (const t of niceTicks(ymin,ymax,3)){
+      svg.appendChild(sv("line",{x1:ox+M.l,x2:ox+PW-M.r,y1:y(t),y2:y(t),stroke:css("--grid"),"stroke-width":"1"}));
+      svg.appendChild(sv("text",{x:ox+M.l-5,y:y(t)+4,"text-anchor":"end"},String(Math.round(t))));
+    }
+    svg.appendChild(sv("path",{d:"M"+vals.map((v,i)=>`${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" L"),
+      fill:"none",stroke:css("--s1"),"stroke-width":"2","stroke-linejoin":"round","stroke-linecap":"round"}));
+    svg.appendChild(sv("circle",{cx:x(vals.length-1),cy:y(vals.at(-1)),r:"5",fill:css("--surface")}));
+    svg.appendChild(sv("circle",{cx:x(vals.length-1),cy:y(vals.at(-1)),r:"3",fill:css("--s1")}));
+    const hit=sv("rect",{x:ox+M.l,y:oy+M.t,width:PW-M.l-M.r,height:PH-M.t-M.b,fill:"transparent"});
+    hit.addEventListener("pointermove",ev=>{
+      const r=svg.getBoundingClientRect();
+      const px=(ev.clientX-r.left)/r.width*W;
+      const idx=Math.max(0,Math.min(months.length-1,
+        Math.round((px-ox-M.l)/(PW-M.l-M.r)*(months.length-1))));
+      const cr=card.getBoundingClientRect();
+      tt.show(`${k} — ${monthLabel(months[idx])}`,
+        [{color:css("--s1"),name:"Index",value:String(Math.round(vals[idx]))}],
+        ev.clientX-cr.left,ev.clientY-cr.top);
+    });
+    hit.addEventListener("pointerleave",()=>tt.hide());
+    svg.appendChild(hit);
+  });
+  plot.appendChild(svg);
+}
+const renderGroupsTable = ()=>lineTable($("#card-groups"), DATA.occ_groups, Object.keys(DATA.occ_groups.series));
+
+/* ---------- wire up ---------- */
+function renderAll(){
+  viewToggle($("#card-regions"), renderRegions, ()=>lineTable($("#card-regions"),DATA.regions,REGION_KEYS));
+  viewToggle($("#card-it"), renderIT, ()=>lineTable($("#card-it"),DATA.industries,["TOTALS",...IND_KEYS]));
+  viewToggle($("#card-occ"), renderOcc, renderOccTable);
+  viewToggle($("#card-groups"), renderGroups, renderGroupsTable);
+  renderRegions(); renderIT(); renderOcc(); renderGroups();
+}
+renderAll();
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", renderAll);
+</script>
+</body>
+</html>
